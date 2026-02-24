@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistema de Alarma Arduino</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <div>
+                <h1>🔒 Sistema de Alarma</h1>
+                <p id="welcomeMessage" class="welcome">Cargando...</p>
+            </div>
+            <div class="header-actions">
+                <div class="status-badge" id="statusBadge">
+                    <span class="status-dot"></span>
+                    <span class="status-text">Cargando...</span>
+                </div>
+                <button class="btn btn-small btn-outline" id="btnLogout">Cerrar Sesión</button>
+            </div>
+        </header>
+
+        <div class="grid">
+            <!-- Panel de Control -->
+            <div class="card">
+                <h2>Control Principal</h2>
+                <div class="controls">
+                    <button class="btn btn-success" id="btnActivar">
+                        ✓ Activar Alarma
+                    </button>
+                    <button class="btn btn-danger" id="btnDesactivar">
+                        ✕ Desactivar Alarma
+                    </button>
+                </div>
+                
+                <div class="umbral-control">
+                    <label for="umbralInput">Distancia de detección (cm):</label>
+                    <div class="umbral-input-group">
+                        <input type="range" id="umbralRange" min="10" max="200" value="50">
+                        <input type="number" id="umbralInput" min="10" max="200" value="50">
+                        <button class="btn btn-small" id="btnUmbral">Aplicar</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Estadísticas -->
+            <div class="card">
+                <h2>Estadísticas</h2>
+                <div class="stats">
+                    <div class="stat-item">
+                        <div class="stat-value" id="statHoy">0</div>
+                        <div class="stat-label">Hoy</div>
+                    </div>
+                    <div class="stat-item">
+                        <div class="stat-value" id="statSemana">0</div>
+                        <div class="stat-label">Última semana</div>
+                    </div>
+                    <div class="stat-item">
+                        <div class="stat-value" id="statTotal">0</div>
+                        <div class="stat-label">Total</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Historial de Eventos -->
+        <div class="card">
+            <div class="card-header">
+                <h2>Historial de Detecciones</h2>
+                <button class="btn btn-small btn-outline" id="btnLimpiar">Limpiar historial</button>
+            </div>
+            <div class="eventos-container" id="eventosContainer">
+                <p class="placeholder">No hay eventos registrados</p>
+            </div>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
