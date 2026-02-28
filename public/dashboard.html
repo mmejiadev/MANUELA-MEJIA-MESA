@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>✦ Sistema de Alarmas ✦</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;0,900;1,700&family=Nunito:wght@300;400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root {
+  --holo-1: #bf5fff;
+  --holo-2: #ff6fd8;
+  --holo-3: #a78bfa;
+  --holo-4: #f0abfc;
+  --holo-5: #e879f9;
+  --neon-green: #34d399;
+  --neon-red:   #f87171;
+  --deep:      #0d0010;
+  --surface:   rgba(22,0,34,.85);
+  --border:    rgba(191,95,255,.2);
+  --text:      #fdf4ff;
+  --text-muted:#d8b4fe;
+  --dim:       rgba(216,180,254,.4);
+}
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box;}
+html{scroll-behavior:smooth;}
+body{font-family:'Nunito',sans-serif;background:var(--deep);color:var(--text);min-height:100vh;overflow-x:hidden;}
+
+.bg-mesh{position:fixed;inset:0;z-index:0;pointer-events:none;
+  background:radial-gradient(ellipse 65% 55% at 10% 10%,rgba(192,38,211,.22) 0%,transparent 55%),
+             radial-gradient(ellipse 55% 45% at 90% 90%,rgba(255,60,172,.18) 0%,transparent 55%),
+             radial-gradient(ellipse 40% 35% at 80% 10%,rgba(167,139,250,.14) 0%,transparent 50%),
+             radial-gradient(ellipse 45% 35% at 15% 90%,rgba(232,121,249,.12) 0%,transparent 50%);
+  animation:meshDrift 10s ease-in-out infinite alternate;}
+@keyframes meshDrift{0%{opacity:.8;filter:hue-rotate(0deg)}100%{opacity:1;filter:hue-rotate(18deg)}}
+
+.bg-grid{position:fixed;inset:0;z-index:0;pointer-events:none;
+  background-image:linear-gradient(rgba(191,95,255,.045) 1px,transparent 1px),linear-gradient(90deg,rgba(191,95,255,.045) 1px,transparent 1px);
+  background-size:52px 52px;}
+
+.sparkle{position:fixed;pointer-events:none;z-index:1;animation:floatUp linear infinite;opacity:0;}
+.sparkle::before{content:'✦';color:var(--holo-4);text-shadow:0 0 8px var(--holo-1),0 0 18px var(--holo-2);}
+@keyframes floatUp{0%{transform:translateY(110vh) rotate(0deg);opacity:0}10%{opacity:.8}90%{opacity:.6}100%{transform:translateY(-10vh) rotate(360deg);opacity:0}}
+
+@keyframes shimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
+@keyframes gradientFlow{0%{background-position:0%}100%{background-position:200%}}
+@keyframes gemGlow{0%,100%{filter:hue-rotate(0deg) brightness(1)}50%{filter:hue-rotate(25deg) brightness(1.2)}}
+@keyframes twinkle{0%{opacity:.1}100%{opacity:.8}}
+@keyframes dotPulse{0%,100%{opacity:1}50%{opacity:.3}}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.35}}
+
+/* NAV */
+nav{position:sticky;top:0;z-index:100;display:flex;align-items:center;justify-content:space-between;
+  padding:0 28px;height:64px;background:rgba(13,0,16,.88);
+  backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);
+  border-bottom:1px solid var(--border);box-shadow:0 4px 30px rgba(191,95,255,.07);}
+
+.nav-brand{display:flex;align-items:center;gap:12px;font-family:'Playfair Display',serif;font-size:1.1rem;font-style:italic;font-weight:700;}
+.nav-gem{width:36px;height:36px;background:linear-gradient(135deg,var(--holo-1),var(--holo-2));
+  clip-path:polygon(50% 0%,100% 38%,82% 100%,18% 100%,0% 38%);
+  display:grid;place-items:center;font-size:.75rem;font-weight:800;color:#fff;
+  box-shadow:0 0 16px rgba(191,95,255,.5);animation:gemGlow 5s ease-in-out infinite;}
+.brand-text{background:linear-gradient(90deg,var(--holo-4),var(--holo-1),var(--holo-2));background-size:200% auto;
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;animation:gradientFlow 5s linear infinite;}
+.nav-right{display:flex;align-items:center;gap:14px;}
+.nav-user{font-size:.78rem;font-weight:700;letter-spacing:.06em;color:var(--text-muted);
+  background:rgba(191,95,255,.1);border:1px solid rgba(191,95,255,.2);padding:5px 12px;border-radius:99px;}
+.btn-logout{background:transparent;border:1px solid rgba(248,113,113,.3);color:var(--neon-red);
+  padding:7px 16px;border-radius:8px;cursor:pointer;font-family:'Nunito',sans-serif;
+  font-size:.78rem;font-weight:700;letter-spacing:.05em;transition:all .25s;}
+.btn-logout:hover{background:rgba(248,113,113,.12);border-color:var(--neon-red);box-shadow:0 0 14px rgba(248,113,113,.2);}
+
+/* MAIN */
+main{position:relative;z-index:1;padding:28px 32px;max-width:1200px;margin:0 auto;}
+
+/* STATUS BAR */
+.status-bar{display:flex;align-items:center;gap:12px;background:var(--surface);
+  backdrop-filter:blur(12px);border:1px solid var(--border);border-radius:14px;
+  padding:13px 22px;margin-bottom:24px;box-shadow:0 4px 20px rgba(0,0,0,.3);
+  position:relative;overflow:hidden;}
+.status-bar::before{content:'';position:absolute;inset:0;
+  background:linear-gradient(115deg,transparent 40%,rgba(191,95,255,.04) 50%,transparent 60%);
+  background-size:200% 200%;animation:shimmer 4s linear infinite;pointer-events:none;}
+.dot{width:10px;height:10px;border-radius:50%;background:rgba(216,180,254,.3);flex-shrink:0;transition:all .4s;}
+.dot.online{background:var(--neon-green);box-shadow:0 0 10px var(--neon-green);animation:dotPulse 2s infinite;}
+.dot.offline{background:var(--neon-red);box-shadow:0 0 8px var(--neon-red);}
+.status-text{font-size:.8rem;font-weight:700;letter-spacing:.05em;color:var(--text-muted);}
+#lastUpdate{margin-left:auto;font-size:.7rem;letter-spacing:.08em;color:var(--dim);font-weight:600;}
+
+/* GRID */
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px;margin-bottom:22px;}
+.card{background:var(--surface);backdrop-filter:blur(14px);border:1px solid var(--border);
+  border-radius:20px;padding:26px;position:relative;overflow:hidden;
+  transition:border-color .3s,box-shadow .3s,transform .3s;}
+.card:hover{border-color:rgba(191,95,255,.4);box-shadow:0 0 0 1px rgba(191,95,255,.08),0 10px 36px rgba(192,38,211,.15);transform:translateY(-2px);}
+.card::before{content:'';position:absolute;inset:0;
+  background:linear-gradient(115deg,transparent 35%,rgba(240,171,252,.035) 45%,rgba(191,95,255,.05) 55%,transparent 65%);
+  background-size:250% 250%;animation:shimmer 5s linear infinite;border-radius:20px;pointer-events:none;}
+.card::after{content:'✦';position:absolute;top:14px;right:18px;color:rgba(240,171,252,.2);font-size:.75rem;animation:twinkle 3s ease-in-out infinite alternate;}
+.card-glow{position:absolute;top:0;right:0;width:130px;height:130px;border-radius:50%;filter:blur(45px);opacity:.12;pointer-events:none;background:var(--holo-1);}
+.card-label{font-size:.68rem;text-transform:uppercase;letter-spacing:.16em;color:var(--text-muted);
+  font-weight:700;margin-bottom:14px;display:flex;align-items:center;gap:8px;}
+.card-label::before{content:'';width:14px;height:2px;background:linear-gradient(90deg,var(--holo-1),var(--holo-2));border-radius:1px;}
+.card-value{font-family:'Playfair Display',serif;font-size:2.8rem;font-weight:900;color:var(--text);line-height:1;}
+.card-unit{font-size:1.1rem;color:var(--text-muted);margin-left:4px;}
+.card-sub{font-size:.78rem;color:var(--dim);margin-top:10px;font-weight:600;letter-spacing:.04em;}
+.card.alarma-activa{border-color:rgba(248,113,113,.45);}
+.card.alarma-activa .card-value{color:var(--neon-red);}
+
+.alarma-badge{display:inline-flex;align-items:center;gap:8px;padding:8px 18px;border-radius:99px;
+  font-weight:800;font-size:.82rem;margin-top:14px;letter-spacing:.06em;}
+.alarma-badge.inactiva{background:rgba(52,211,153,.1);color:var(--neon-green);border:1px solid rgba(52,211,153,.3);}
+.alarma-badge.activa{background:rgba(248,113,113,.12);color:var(--neon-red);border:1px solid rgba(248,113,113,.4);
+  animation:blink .8s infinite;box-shadow:0 0 16px rgba(248,113,113,.2);}
+
+/* CONTROLES */
+.controls{background:var(--surface);backdrop-filter:blur(14px);border:1px solid var(--border);
+  border-radius:20px;padding:26px;margin-bottom:22px;position:relative;overflow:hidden;}
+.controls::before{content:'';position:absolute;inset:0;
+  background:linear-gradient(115deg,transparent 35%,rgba(240,171,252,.03) 50%,transparent 65%);
+  background-size:250% 250%;animation:shimmer 5s linear infinite;pointer-events:none;}
+.controls h3{font-family:'Playfair Display',serif;font-size:.95rem;font-style:italic;color:var(--text);
+  margin-bottom:20px;display:flex;align-items:center;gap:10px;}
+.controls h3 .pill{font-family:'Nunito',sans-serif;font-style:normal;font-size:.6rem;letter-spacing:.12em;
+  text-transform:uppercase;padding:3px 10px;background:rgba(191,95,255,.15);
+  border:1px solid rgba(191,95,255,.3);border-radius:99px;color:var(--holo-4);}
+.controls-row{display:flex;gap:12px;flex-wrap:wrap;align-items:center;}
+
+.btn{padding:11px 24px;border-radius:12px;font-family:'Nunito',sans-serif;font-weight:800;font-size:.85rem;
+  letter-spacing:.04em;cursor:pointer;border:1px solid transparent;
+  transition:all .25s cubic-bezier(.22,1,.36,1);position:relative;overflow:hidden;}
+.btn:hover{transform:translateY(-2px);}
+.btn:active{transform:translateY(0);}
+.btn:disabled{opacity:.4;cursor:not-allowed;transform:none;}
+.btn-green{background:rgba(52,211,153,.12);border-color:rgba(52,211,153,.35);color:var(--neon-green);}
+.btn-green:hover{background:rgba(52,211,153,.22);border-color:var(--neon-green);box-shadow:0 0 20px rgba(52,211,153,.25);}
+.btn-red{background:rgba(248,113,113,.12);border-color:rgba(248,113,113,.35);color:var(--neon-red);}
+.btn-red:hover{background:rgba(248,113,113,.22);border-color:var(--neon-red);box-shadow:0 0 20px rgba(248,113,113,.25);}
+.btn-outline{background:transparent;border-color:var(--border);color:var(--text-muted);}
+.btn-outline:hover{border-color:var(--holo-1);color:var(--holo-4);}
+
+.umbral-group{display:flex;align-items:center;gap:10px;margin-left:auto;}
+.umbral-group label{font-size:.72rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--text-muted);}
+.umbral-input{width:84px;background:rgba(0,0,0,.4);border:1px solid rgba(191,95,255,.25);border-radius:10px;
+  color:var(--text);padding:9px 12px;font-family:'Nunito',sans-serif;font-size:.9rem;font-weight:700;
+  text-align:center;outline:none;transition:all .25s;}
+.umbral-input:focus{border-color:var(--holo-1);box-shadow:0 0 0 3px rgba(191,95,255,.15);}
+
+/* HISTORIAL */
+.historial{background:var(--surface);backdrop-filter:blur(14px);border:1px solid var(--border);
+  border-radius:20px;padding:26px;position:relative;overflow:hidden;}
+.historial::before{content:'';position:absolute;inset:0;
+  background:linear-gradient(115deg,transparent 35%,rgba(240,171,252,.03) 50%,transparent 65%);
+  background-size:250% 250%;animation:shimmer 5s linear infinite;pointer-events:none;}
+.historial-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;}
+.historial-header h3{font-family:'Playfair Display',serif;font-size:.95rem;font-style:italic;color:var(--text);}
+.table-wrap{overflow-x:auto;}
+table{width:100%;border-collapse:collapse;font-size:.8rem;}
+th{text-align:left;color:var(--dim);font-weight:700;padding:10px 14px;
+  border-bottom:1px solid rgba(191,95,255,.15);font-size:.68rem;text-transform:uppercase;letter-spacing:.14em;}
+td{padding:12px 14px;border-bottom:1px solid rgba(191,95,255,.06);color:var(--text-muted);font-weight:600;transition:background .2s;}
+tr:last-child td{border-bottom:none;}
+tr:hover td{background:rgba(191,95,255,.05);}
+.badge-si{color:var(--neon-red);font-weight:800;background:rgba(248,113,113,.1);padding:3px 10px;
+  border-radius:99px;border:1px solid rgba(248,113,113,.25);font-size:.72rem;letter-spacing:.06em;}
+.badge-no{color:var(--neon-green);font-weight:800;background:rgba(52,211,153,.08);padding:3px 10px;
+  border-radius:99px;border:1px solid rgba(52,211,153,.2);font-size:.72rem;letter-spacing:.06em;}
+.empty{text-align:center;color:var(--dim);padding:48px;font-size:.8rem;letter-spacing:.12em;}
+
+::-webkit-scrollbar{width:4px;height:4px;}
+::-webkit-scrollbar-track{background:transparent;}
+::-webkit-scrollbar-thumb{background:rgba(191,95,255,.35);border-radius:4px;}
+
+@media(max-width:768px){
+  main{padding:20px 16px;}
+  nav{padding:0 16px;}
+  .controls-row{flex-direction:column;align-items:stretch;}
+  .umbral-group{margin-left:0;}
+}
+</style>
+</head>
+<body>
+
+<div class="bg-mesh"></div>
+<div class="bg-grid"></div>
+<script>
+  for(let i=0;i<14;i++){
+    const s=document.createElement('div');s.className='sparkle';
+    s.style.cssText=`left:${Math.random()*100}vw;animation-duration:${6+Math.random()*9}s;animation-delay:${Math.random()*9}s;font-size:${.5+Math.random()*.8}rem;`;
+    document.body.appendChild(s);
+  }
+</script>
+
+<nav>
+  <div class="nav-brand">
+    <div class="nav-gem">✦</div>
+    <span class="brand-text">Sistema de Alarmas</span>
+  </div>
+  <div class="nav-right">
+    <span class="nav-user" id="navUser"></span>
+    <button class="btn-logout" onclick="logout()">Cerrar sesión</button>
+  </div>
+</nav>
+
+<main>
+  <div class="status-bar">
+    <div class="dot" id="arduinoDot"></div>
+    <span class="status-text" id="arduinoStatus">Conectando con Arduino...</span>
+    <span id="lastUpdate"></span>
+  </div>
+
+  <div class="grid">
+    <div class="card" id="cardDistancia">
+      <div class="card-glow"></div>
+      <div class="card-label">Distancia actual</div>
+      <div class="card-value" id="distanciaVal">--<span class="card-unit">cm</span></div>
+      <div class="card-sub" id="umbralInfo">Umbral: -- cm</div>
+    </div>
+    <div class="card" id="cardAlarma">
+      <div class="card-glow" style="background:var(--neon-green)"></div>
+      <div class="card-label">Estado de alarma</div>
+      <div class="alarma-badge inactiva" id="alarmaBadge">● INACTIVA</div>
+      <div class="card-sub" id="sistemaEstado">Sistema: cargando...</div>
+    </div>
+    <div class="card">
+      <div class="card-glow" style="background:var(--holo-5)"></div>
+      <div class="card-label">Eventos hoy</div>
+      <div class="card-value" id="eventosHoy">--</div>
+      <div class="card-sub" id="eventosTotal">Total: -- eventos</div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <h3>⚙️ Control del sistema <span class="pill">Panel</span></h3>
+    <div class="controls-row">
+      <button class="btn btn-green" onclick="activar()">▶ &nbsp;Activar alarma</button>
+      <button class="btn btn-red"   onclick="desactivar()">■ &nbsp;Desactivar</button>
+      <div class="umbral-group">
+        <label>Umbral (cm)</label>
+        <input type="number" class="umbral-input" id="umbralInput" value="50" min="5" max="400">
+        <button class="btn btn-outline" onclick="cambiarUmbral()">Aplicar</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="historial">
+    <div class="historial-header">
+      <h3>✦ Historial de eventos</h3>
+      <button class="btn btn-outline" onclick="limpiarHistorial()" style="font-size:.75rem;padding:7px 14px">✕ &nbsp;Limpiar</button>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>#</th><th>Distancia</th><th>Alarma</th><th>Fecha y hora</th></tr></thead>
+        <tbody id="tablaEventos"><tr><td colspan="4" class="empty">Cargando eventos...</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+</main>
+
+<script>
+async function verificarSesion() {
+  const res = await fetch('/api/me');
+  const data = await res.json();
+  if (!data.autenticado) { window.location.href = '/register.html'; return; }
+  document.getElementById('navUser').textContent = '✦ ' + data.username;
+}
+
+const ws = new WebSocket('ws://localhost:3001');
+ws.onopen = () => console.log('WS conectado');
+ws.onmessage = (event) => {
+  const msg = JSON.parse(event.data);
+  const { tipo, datos } = msg;
+  if (tipo === 'lectura' || tipo === 'estadoInicial') {
+    if (datos.distancia !== undefined) actualizarDistancia(datos.distancia, datos.alarma);
+    if (datos.estado    !== undefined) actualizarSistema(datos.estado);
+    if (datos.umbral    !== undefined) actualizarUmbral(datos.umbral);
+  }
+  if (tipo === 'nuevoEvento')     { cargarEventos(); cargarEstadisticas(); }
+  if (tipo === 'arduinoStatus')     setArduinoStatus(datos.conectado);
+  if (tipo === 'cambioEstado')      actualizarSistema(datos.estado);
+  if (tipo === 'cambioUmbral')      actualizarUmbral(datos.umbral);
+  if (tipo === 'historialLimpiado') cargarEventos();
+};
+ws.onerror = () => setArduinoStatus(false);
+
+function setArduinoStatus(conectado) {
+  document.getElementById('arduinoDot').className = 'dot ' + (conectado ? 'online' : 'offline');
+  document.getElementById('arduinoStatus').textContent = conectado
+    ? '✦ Arduino conectado — datos en tiempo real'
+    : '✦ Arduino desconectado';
+}
+function actualizarDistancia(dist, alarma) {
+  document.getElementById('distanciaVal').innerHTML = `${dist}<span class="card-unit">cm</span>`;
+  document.getElementById('lastUpdate').textContent = 'Última lectura: ' + new Date().toLocaleTimeString('es-CO');
+  const cardAlarma = document.getElementById('cardAlarma');
+  const badge      = document.getElementById('alarmaBadge');
+  const cardDist   = document.getElementById('cardDistancia');
+  if (alarma) {
+    badge.className = 'alarma-badge activa'; badge.textContent = '⚠ ACTIVA';
+    cardDist.classList.add('alarma-activa'); cardAlarma.classList.add('alarma-activa');
+  } else {
+    badge.className = 'alarma-badge inactiva'; badge.textContent = '● INACTIVA';
+    cardDist.classList.remove('alarma-activa'); cardAlarma.classList.remove('alarma-activa');
+  }
+}
+function actualizarSistema(estado) {
+  document.getElementById('sistemaEstado').textContent = 'Sistema: ' + estado.toUpperCase();
+}
+function actualizarUmbral(umbral) {
+  document.getElementById('umbralInfo').textContent = 'Umbral: ' + umbral + ' cm';
+  document.getElementById('umbralInput').value = umbral;
+}
+async function cargarEstado() {
+  try {
+    const res = await fetch('/api/estado'); if (!res.ok) return;
+    const data = await res.json();
+    setArduinoStatus(data.arduino); actualizarSistema(data.estado); actualizarUmbral(data.umbral);
+    if (data.distancia !== null) actualizarDistancia(data.distancia, data.alarma);
+  } catch(e) {}
+}
+async function cargarEstadisticas() {
+  try {
+    const res = await fetch('/api/estadisticas'); const data = await res.json();
+    document.getElementById('eventosHoy').textContent   = data.hoy;
+    document.getElementById('eventosTotal').textContent = 'Total: ' + data.total + ' eventos';
+  } catch(e) {}
+}
+async function cargarEventos() {
+  try {
+    const res = await fetch('/api/eventos?limite=30'); const eventos = await res.json();
+    const tbody = document.getElementById('tablaEventos');
+    if (!eventos.length) { tbody.innerHTML = '<tr><td colspan="4" class="empty">✦ Sin eventos registrados</td></tr>'; return; }
+    tbody.innerHTML = eventos.map(e => `
+      <tr>
+        <td style="color:var(--dim);font-weight:700">${e.id}</td>
+        <td><strong style="color:var(--text)">${e.distancia}</strong> cm</td>
+        <td><span class="${e.alarma ? 'badge-si' : 'badge-no'}">${e.alarma ? '⚠ SÍ' : '✓ No'}</span></td>
+        <td>${new Date(e.timestamp).toLocaleString('es-CO')}</td>
+      </tr>`).join('');
+  } catch(e) {}
+}
+async function activar()   { await fetch('/api/activar',    { method:'POST' }); }
+async function desactivar(){ await fetch('/api/desactivar', { method:'POST' }); }
+async function cambiarUmbral() {
+  const umbral = document.getElementById('umbralInput').value;
+  await fetch('/api/umbral', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ umbral:parseInt(umbral) }) });
+}
+async function limpiarHistorial() {
+  if (!confirm('¿Limpiar todo el historial?')) return;
+  await fetch('/api/eventos', { method:'DELETE' });
+}
+async function logout() {
+  await fetch('/api/logout', { method:'POST' });
+  window.location.href = '/register.html';
+}
+verificarSesion(); cargarEstado(); cargarEstadisticas(); cargarEventos();
+setInterval(cargarEstadisticas, 10000);
+setInterval(cargarEventos, 5000);
+</script>
+</body>
+</html>

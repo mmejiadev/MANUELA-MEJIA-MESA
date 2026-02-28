@@ -1,166 +1,261 @@
 const express = require('express');
 const { SerialPort } = require('serialport');
 const { ReadlineParser } = require('@serialport/parser-readline');
-const Database = require('better-sqlite3');
 const cors = require('cors');
 const WebSocket = require('ws');
 const path = require('path');
+const session = require('express-session');
+require('dotenv').config();
+
+// Importar módulos propios
+const pool = require('./database/db');
+const authRoutes = require('./routes/auth');
+const apiRoutes = require('./routes/api');
 
 const app = express();
-const PORT = 3000;
+const PORT = process.env.PORT || 3000;
 
-// Configurar base de datos
-const db = new Database('alarma.db');
-db.exec(`
-  CREATE TABLE IF NOT EXISTS eventos (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    distancia INTEGER,
-    timestamp DATETIME DEFAULT CURRENT_TIMESTAMP
-  );
-  
-  CREATE TABLE IF NOT EXISTS config (
-    clave TEXT PRIMARY KEY,
-    valor TEXT
-  );
-`);
-
-// Insertar configuración inicial si no existe
-const initConfig = db.prepare('INSERT OR IGNORE INTO config (clave, valor) VALUES (?, ?)');
-initConfig.run('estado', 'desactivada');
-initConfig.run('umbral', '50');
+// Configurar sesiones
+app.use(session({
+  secret: process.env.SESSION_SECRET,
+  resave: false,
+  saveUninitialized: false,
+  cookie: { 
+    secure: false,
+    maxAge: 24 * 60 * 60 * 1000
+  }
+}));
 
 // Middleware
 app.use(cors());
 app.use(express.json());
 app.use(express.static('public'));
 
-// WebSocket para actualizaciones en tiempo real
+// Rutas
+app.use('/auth', authRoutes);
+app.use('/api', apiRoutes);
+
+// WebSocket
 const wss = new WebSocket.Server({ port: 3001 });
-const clientes = new Set();
+const clientes = new Map();
 
 wss.on('connection', (ws) => {
-  clientes.add(ws);
   console.log('Cliente WebSocket conectado');
   
-  ws.on('close', () => {
-    clientes.delete(ws);
-  });
-});
-
-function notificarClientes(tipo, datos) {
-  const mensaje = JSON.stringify({ tipo, datos });
-  clientes.forEach(cliente => {
-    if (cliente.readyState === WebSocket.OPEN) {
-      cliente.send(mensaje);
+  let userId = null;
+  
+  ws.on('message', (message) => {
+    try {
+      const data = JSON.parse(message);
+      
+      if (data.type === 'auth' && data.token) {
+        const jwt = require('jsonwebtoken');
+        const decoded = jwt.verify(data.token, process.env.JWT_SECRET);
+        userId = decoded.id;
+        
+        if (!clientes.has(userId)) {
+          clientes.set(userId, new Set());
+        }
+        clientes.get(userId).add(ws);
+        
+        console.log(`Usuario ${userId} autenticado en WebSocket`);
+      }
+    } catch (error) {
+      console.error('Error en mensaje WebSocket:', error);
     }
   });
-}
-
-// Configurar Arduino - CAMBIA 'COM3' por tu puerto
-// En Windows: 'COM3', 'COM4', etc.
-// En Mac: '/dev/tty.usbmodem14101' o similar
-// En Linux: '/dev/ttyACM0' o '/dev/ttyUSB0'
-const arduino = new SerialPort({
-  path: '/dev/ttyACM0', // ⚠️ CAMBIA ESTO
-  baudRate: 9600
+  
+  ws.on('close', () => {
+    if (userId && clientes.has(userId)) {
+      clientes.get(userId).delete(ws);
+      if (clientes.get(userId).size === 0) {
+        clientes.delete(userId);
+      }
+    }
+    console.log('Cliente WebSocket desconectado');
+  });
 });
 
-const parser = arduino.pipe(new ReadlineParser({ delimiter: '\n' }));
+function notificarUsuario(userId, tipo, datos) {
+  if (clientes.has(userId)) {
+    const mensaje = JSON.stringify({ tipo, datos });
+    clientes.get(userId).forEach(cliente => {
+      if (cliente.readyState === WebSocket.OPEN) {
+        cliente.send(mensaje);
+      }
+    });
+  }
+}
 
-parser.on('data', (data) => {
-  console.log('Arduino:', data);
+// Arduino
+let arduino;
+let parser;
+let arduinoConectado = false;
+
+try {
+  arduino = new SerialPort({
+    path: '/dev/ttyACM1', // ⚠️ CAMBIA: Windows='COM7', Linux='/dev/ttyACM0'
+    baudRate: 9600
+  });
+
+  parser = arduino.pipe(new ReadlineParser({ delimiter: '\n' }));
+
+  arduino.on('open', () => {
+    console.log('✅ Arduino conectado');
+    arduinoConectado = true;
+  });
+
+  arduino.on('error', (err) => {
+    console.error('❌ Error de Arduino:', err.message);
+    arduinoConectado = false;
+  });
+
+  parser.on('data', async (data) => {
+    console.log('Arduino:', data);
+    if (data.includes('Distancia=')) {
+      const match = data.match(/Distancia=(\d+)/);
+      if (match) {
+          const distanciaActual = parseInt(match[1]);
+          // Notificamos a todos los usuarios conectados la lectura actual
+          clientes.forEach((v, userId) => {
+              notificarUsuario(userId, 'lecturaReal', { distancia: distanciaActual });
+          });
+      }
+  }
+    
+    if (data.startsWith('EVENTO:')) {
+      const distancia = parseInt(data.split(':')[1]);
+      
+      try {
+        const result = await pool.query(
+          "SELECT user_id FROM configuraciones WHERE estado = 'activada'"
+        );
+        
+        for (const config of result.rows) {
+          const userId = config.user_id;
+          
+          const eventoResult = await pool.query(
+            'INSERT INTO eventos (user_id, distancia) VALUES ($1, $2) RETURNING *',
+            [userId, distancia]
+          );
+          
+          const evento = eventoResult.rows[0];
+          notificarUsuario(userId, 'nuevoEvento', evento);
+          
+          console.log(`¡ALERTA! Usuario ${userId} - Detección a ${distancia}cm`);
+        }
+      } catch (error) {
+        console.error('Error al procesar evento:', error);
+      }
+    }
+  });
+} catch (error) {
+  console.error('❌ No se pudo conectar al Arduino:', error.message);
+  console.log('⚠️  El sistema funcionará sin Arduino');
+}
+
+function enviarComandoArduino(comando) {
+  if (arduinoConectado && arduino) {
+    arduino.write(comando + '\n');
+    return true;
+  }
+  return false;
+}
+
+// Endpoints de control con autenticación
+const { authenticateToken } = require('./middleware/auth');
+
+app.post('/api/activar', authenticateToken, async (req, res) => {
+  const userId = req.user.id;
   
-  if (data.startsWith('EVENTO:')) {
-    const distancia = parseInt(data.split(':')[1]);
+  try {
+    await pool.query(
+      'UPDATE configuraciones SET estado = $1, updated_at = CURRENT_TIMESTAMP WHERE user_id = $2',
+      ['activada', userId]
+    );
     
-    // Guardar en base de datos
-    const stmt = db.prepare('INSERT INTO eventos (distancia) VALUES (?)');
-    const info = stmt.run(distancia);
+    enviarComandoArduino('ACTIVAR');
+    notificarUsuario(userId, 'cambioEstado', { estado: 'activada' });
     
-    // Obtener el evento completo con timestamp
-    const evento = db.prepare('SELECT * FROM eventos WHERE id = ?').get(info.lastInsertRowid);
-    
-    // Notificar a todos los clientes conectados
-    notificarClientes('nuevoEvento', evento);
-    
-    console.log(`¡ALERTA! Detección a ${distancia}cm`);
+    res.json({ success: true, estado: 'activada' });
+  } catch (error) {
+    console.error('Error al activar:', error);
+    res.status(500).json({ error: 'Error al activar alarma' });
   }
 });
 
-// API Endpoints
-
-// Obtener estado actual
-app.get('/api/estado', (req, res) => {
-  const estado = db.prepare('SELECT valor FROM config WHERE clave = ?').get('estado');
-  const umbral = db.prepare('SELECT valor FROM config WHERE clave = ?').get('umbral');
+app.post('/api/desactivar', authenticateToken, async (req, res) => {
+  const userId = req.user.id;
   
-  res.json({
-    estado: estado.valor,
-    umbral: parseInt(umbral.valor)
-  });
+  try {
+    await pool.query(
+      'UPDATE configuraciones SET estado = $1, updated_at = CURRENT_TIMESTAMP WHERE user_id = $2',
+      ['desactivada', userId]
+    );
+    
+    const otrosActivos = await pool.query(
+      "SELECT COUNT(*) as count FROM configuraciones WHERE estado = 'activada' AND user_id != $1",
+      [userId]
+    );
+    
+    if (otrosActivos.rows[0].count == 0) {
+      enviarComandoArduino('DESACTIVAR');
+    }
+    
+    notificarUsuario(userId, 'cambioEstado', { estado: 'desactivada' });
+    
+    res.json({ success: true, estado: 'desactivada' });
+  } catch (error) {
+    console.error('Error al desactivar:', error);
+    res.status(500).json({ error: 'Error al desactivar alarma' });
+  }
 });
 
-// Activar alarma
-app.post('/api/activar', (req, res) => {
-  arduino.write('ACTIVAR\n');
-  db.prepare('UPDATE config SET valor = ? WHERE clave = ?').run('activada', 'estado');
-  
-  notificarClientes('cambioEstado', { estado: 'activada' });
-  
-  res.json({ success: true, estado: 'activada' });
-});
-
-// Desactivar alarma
-app.post('/api/desactivar', (req, res) => {
-  arduino.write('DESACTIVAR\n');
-  db.prepare('UPDATE config SET valor = ? WHERE clave = ?').run('desactivada', 'estado');
-  
-  notificarClientes('cambioEstado', { estado: 'desactivada' });
-  
-  res.json({ success: true, estado: 'desactivada' });
-});
-
-// Cambiar umbral de distancia
-app.post('/api/umbral', (req, res) => {
+app.post('/api/umbral', authenticateToken, async (req, res) => {
+  const userId = req.user.id;
   const { umbral } = req.body;
   
-  arduino.write(`UMBRAL:${umbral}\n`);
-  db.prepare('UPDATE config SET valor = ? WHERE clave = ?').run(umbral.toString(), 'umbral');
-  
-  notificarClientes('cambioUmbral', { umbral });
-  
-  res.json({ success: true, umbral });
+  try {
+    await pool.query(
+      'UPDATE configuraciones SET umbral = $1, updated_at = CURRENT_TIMESTAMP WHERE user_id = $2',
+      [umbral, userId]
+    );
+    
+    enviarComandoArduino(`UMBRAL:${umbral}`);
+    notificarUsuario(userId, 'cambioUmbral', { umbral });
+    
+    res.json({ success: true, umbral });
+  } catch (error) {
+    console.error('Error al actualizar umbral:', error);
+    res.status(500).json({ error: 'Error al actualizar umbral' });
+  }
 });
 
-// Obtener historial de eventos
-app.get('/api/eventos', (req, res) => {
-  const limite = parseInt(req.query.limite) || 50;
-  const eventos = db.prepare('SELECT * FROM eventos ORDER BY timestamp DESC LIMIT ?').all(limite);
-  
-  res.json(eventos);
+app.get('/', (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'login.html'));
 });
 
-// Obtener estadísticas
-app.get('/api/estadisticas', (req, res) => {
-  const total = db.prepare('SELECT COUNT(*) as count FROM eventos').get();
-  const hoy = db.prepare("SELECT COUNT(*) as count FROM eventos WHERE DATE(timestamp) = DATE('now')").get();
-  const ultimaSemana = db.prepare("SELECT COUNT(*) as count FROM eventos WHERE timestamp >= datetime('now', '-7 days')").get();
-  
-  res.json({
-    total: total.count,
-    hoy: hoy.count,
-    ultimaSemana: ultimaSemana.count
-  });
-});
-
-// Limpiar historial
-app.delete('/api/eventos', (req, res) => {
-  db.prepare('DELETE FROM eventos').run();
-  notificarClientes('historialLimpiado', {});
-  res.json({ success: true });
-});
-
-app.listen(PORT, () => {
+app.listen(PORT, '0.0.0.0', () => {
   console.log(`🚀 Servidor corriendo en http://localhost:${PORT}`);
   console.log(`📡 WebSocket en ws://localhost:3001`);
+  console.log(`🗄️  Base de datos: PostgreSQL`);
+  console.log(`🔐 Autenticación: Habilitada`);
+  
+  if (arduinoConectado) {
+    console.log(`🔌 Arduino: Conectado`);
+  } else {
+    console.log(`⚠️  Arduino: No conectado`);
+  }
+});
+
+process.on('SIGINT', async () => {
+  console.log('\n🛑 Cerrando servidor...');
+  
+  if (arduino && arduinoConectado) {
+    arduino.close();
+  }
+  
+  await pool.end();
+  wss.close();
+  process.exit(0);
 });

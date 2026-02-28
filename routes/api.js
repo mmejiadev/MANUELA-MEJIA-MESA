@@ -31,53 +31,8 @@ router.get('/estado', async (req, res) => {
   }
 });
 
-// Activar alarma
-router.post('/activar', async (req, res) => {
-  try {
-    await pool.query(
-      'UPDATE configuraciones SET estado = $1, updated_at = CURRENT_TIMESTAMP WHERE user_id = $2',
-      ['activada', req.user.id]
-    );
-
-    // Aquí mandarías el comando al Arduino (lo haremos en server.js)
-    res.json({ success: true, estado: 'activada' });
-  } catch (error) {
-    console.error('Error al activar:', error);
-    res.status(500).json({ error: 'Error al activar alarma' });
-  }
-});
-
-// Desactivar alarma
-router.post('/desactivar', async (req, res) => {
-  try {
-    await pool.query(
-      'UPDATE configuraciones SET estado = $1, updated_at = CURRENT_TIMESTAMP WHERE user_id = $2',
-      ['desactivada', req.user.id]
-    );
-
-    res.json({ success: true, estado: 'desactivada' });
-  } catch (error) {
-    console.error('Error al desactivar:', error);
-    res.status(500).json({ error: 'Error al desactivar alarma' });
-  }
-});
-
-// Cambiar umbral
-router.post('/umbral', async (req, res) => {
-  const { umbral } = req.body;
-
-  try {
-    await pool.query(
-      'UPDATE configuraciones SET umbral = $1, updated_at = CURRENT_TIMESTAMP WHERE user_id = $2',
-      [umbral, req.user.id]
-    );
-
-    res.json({ success: true, umbral });
-  } catch (error) {
-    console.error('Error al actualizar umbral:', error);
-    res.status(500).json({ error: 'Error al actualizar umbral' });
-  }
-});
+// NOTA: Las rutas /activar, /desactivar y /umbral están definidas en server.js
+// porque necesitan acceso directo al objeto Arduino para enviar comandos
 
 // Obtener eventos del usuario
 router.get('/eventos', async (req, res) => {
@@ -93,23 +48,6 @@ router.get('/eventos', async (req, res) => {
   } catch (error) {
     console.error('Error al obtener eventos:', error);
     res.status(500).json({ error: 'Error al obtener eventos' });
-  }
-});
-
-// Registrar un evento (llamado cuando Arduino detecta movimiento)
-router.post('/eventos', async (req, res) => {
-  const { distancia } = req.body;
-
-  try {
-    const result = await pool.query(
-      'INSERT INTO eventos (user_id, distancia) VALUES ($1, $2) RETURNING *',
-      [req.user.id, distancia]
-    );
-
-    res.json(result.rows[0]);
-  } catch (error) {
-    console.error('Error al registrar evento:', error);
-    res.status(500).json({ error: 'Error al registrar evento' });
   }
 });
 
