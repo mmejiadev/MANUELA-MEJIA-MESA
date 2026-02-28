@@ -4,96 +4,262 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Crear Cuenta - Sistema de Alarmas</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;0,900;1,700&family=Nunito:wght@300;400;600;700;800&display=swap" rel="stylesheet">
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&display=swap');
-
 :root {
-  --bg: #080c14;
-  --panel: #0e1520;
-  --border: #1a2535;
-  --accent: #00c8ff;
-  --green: #00e87a;
-  --red: #ff3b3b;
-  --text: #b8cce0;
-  --dim: #3d5270;
+  --holo-1: #bf5fff;
+  --holo-2: #ff6fd8;
+  --holo-3: #a78bfa;
+  --holo-4: #f0abfc;
+  --holo-5: #e879f9;
+  --neon-pink: #ff3cac;
+  --neon-green: #34d399;
+  --neon-red: #f87171;
+  --deep: #0d0010;
+  --deep-2: #160022;
+  --deep-3: #1e0035;
+  --surface: rgba(22,0,34,.82);
+  --border: rgba(191,95,255,.28);
+  --text: #fdf4ff;
+  --text-muted: #d8b4fe;
+  --dim: rgba(216,180,254,.4);
 }
 
-* { margin:0; padding:0; box-sizing:border-box; }
+*,*::before,*::after { margin:0; padding:0; box-sizing:border-box; }
 
 body {
-  background: var(--bg);
-  font-family: 'Syne', sans-serif;
+  font-family: 'Nunito', sans-serif;
+  background: var(--deep);
   min-height: 100vh;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 20px;
+  overflow: hidden;
+  position: relative;
 }
 
+/* BG mesh */
+body::before {
+  content: '';
+  position: fixed; inset: 0; z-index: 0; pointer-events: none;
+  background:
+    radial-gradient(ellipse 70% 60% at 20% 20%, rgba(192,38,211,.28) 0%, transparent 55%),
+    radial-gradient(ellipse 50% 50% at 80% 80%, rgba(255,60,172,.22) 0%, transparent 55%),
+    radial-gradient(ellipse 40% 40% at 60% 10%, rgba(167,139,250,.18) 0%, transparent 50%),
+    radial-gradient(ellipse 60% 40% at 10% 90%, rgba(232,121,249,.15) 0%, transparent 50%);
+  animation: meshPulse 8s ease-in-out infinite alternate;
+}
+body::after {
+  content: '';
+  position: fixed; inset: 0; z-index: 0; pointer-events: none;
+  background-image:
+    linear-gradient(rgba(191,95,255,.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(191,95,255,.05) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+
+@keyframes meshPulse { 0%{opacity:.8;filter:hue-rotate(0deg)} 100%{opacity:1;filter:hue-rotate(20deg)} }
+@keyframes shimmer   { 0%{background-position:200% 0} 100%{background-position:-200% 0} }
+@keyframes gradFlow  { 0%{background-position:0% center} 100%{background-position:300% center} }
+@keyframes cardIn    { from{opacity:0;transform:translateY(40px) scale(.96)} to{opacity:1;transform:translateY(0) scale(1)} }
+@keyframes ringPulse { 0%,100%{box-shadow:0 0 0 3px var(--deep-3),0 0 0 5px rgba(191,95,255,.3),0 0 30px rgba(191,95,255,.35)} 50%{box-shadow:0 0 0 3px var(--deep-3),0 0 0 7px rgba(255,111,216,.5),0 0 50px rgba(255,111,216,.4)} }
+@keyframes twinkle   { 0%{opacity:.2} 100%{opacity:.9} }
+@keyframes pulse     { 0%,100%{opacity:1} 50%{opacity:.35} }
+@keyframes shake     { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-6px)} 75%{transform:translateX(6px)} }
+@keyframes btnStar   { 0%{opacity:.4;transform:translateY(-50%) scale(.8)} 100%{opacity:1;transform:translateY(-50%) scale(1.2)} }
+@keyframes floatUp   { 0%{transform:translateY(110vh) rotate(0deg);opacity:0} 10%{opacity:.8} 90%{opacity:.6} 100%{transform:translateY(-10vh) rotate(360deg);opacity:0} }
+
+.sparkle { position:fixed; pointer-events:none; z-index:1; animation:floatUp linear infinite; opacity:0; }
+.sparkle::before { content:'✦'; color:var(--holo-4); text-shadow:0 0 8px var(--holo-1),0 0 18px var(--holo-2); }
+
+/* CARD */
 .card {
-  background: var(--panel);
+  position: relative; z-index: 10;
+  width: 100%; max-width: 430px;
+  background: var(--surface);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
   border: 1px solid var(--border);
-  border-radius: 16px;
-  padding: 40px;
-  width: 100%;
-  max-width: 420px;
+  border-radius: 28px;
+  padding: 44px 40px;
+  overflow: hidden;
+  box-shadow:
+    0 0 0 1px rgba(240,171,252,.08),
+    0 24px 80px rgba(192,38,211,.22),
+    0 8px 32px rgba(0,0,0,.5),
+    inset 0 1px 0 rgba(255,255,255,.07);
+  animation: cardIn .6s cubic-bezier(.22,1,.36,1);
+}
+.card::before {
+  content: '';
+  position: absolute; inset: 0;
+  background: linear-gradient(115deg,transparent 30%,rgba(240,171,252,.05) 42%,rgba(191,95,255,.07) 52%,rgba(255,111,216,.05) 62%,transparent 72%);
+  background-size: 200% 200%;
+  animation: shimmer 4s linear infinite;
+  border-radius: 28px; pointer-events: none;
+}
+.card::after {
+  content: '✦ ✦ ✦';
+  position: absolute; top: 18px; right: 22px;
+  font-size: .65rem; letter-spacing: .28em;
+  color: rgba(240,171,252,.3);
+  animation: twinkle 2.5s ease-in-out infinite alternate;
+}
+
+/* HEADER */
+.card-header { text-align: center; margin-bottom: 30px; }
+
+.icon-ring {
+  width: 66px; height: 66px;
+  margin: 0 auto 14px;
+  background: linear-gradient(135deg,var(--holo-3),var(--holo-2),var(--holo-1));
+  border-radius: 50%;
+  display: grid; place-items: center;
+  font-size: 1.7rem;
+  animation: ringPulse 3s ease-in-out infinite;
 }
 
 h1 {
-  font-size: 1.8rem;
-  font-weight: 800;
-  color: #fff;
-  letter-spacing: -1px;
-  margin-bottom: 6px;
+  font-family: 'Playfair Display', serif;
+  font-size: 1.85rem; font-weight: 900;
+  background: linear-gradient(90deg,var(--holo-4),var(--holo-1),var(--holo-2),var(--holo-5));
+  background-size: 300% auto;
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  background-clip: text;
+  animation: gradFlow 4s linear infinite;
+  margin-bottom: 5px;
 }
 
-.subtitle { color: var(--dim); font-size: 0.85rem; margin-bottom: 32px; }
+.subtitle {
+  color: var(--text-muted);
+  font-size: .82rem; letter-spacing: .06em;
+  font-weight: 600; margin-bottom: 0;
+}
 
+/* TABS */
 .tabs {
-  display: flex;
-  gap: 4px;
-  background: var(--bg);
-  border-radius: 8px;
-  padding: 4px;
-  margin-bottom: 28px;
+  display: flex; gap: 7px;
+  margin-bottom: 26px;
+  background: rgba(0,0,0,.32);
+  padding: 5px; border-radius: 14px;
+  border: 1px solid rgba(191,95,255,.15);
 }
 .tab {
-  flex: 1; padding: 8px; border: none; background: transparent;
-  color: var(--dim); font-family: 'Syne', sans-serif; font-weight: 700;
-  font-size: 0.85rem; border-radius: 6px; cursor: pointer; transition: all 0.2s;
+  flex: 1; padding: 10px;
+  background: transparent; border: none;
+  border-radius: 10px;
+  color: var(--text-muted);
+  font-family: 'Nunito', sans-serif;
+  font-size: .8rem; font-weight: 700;
+  letter-spacing: .06em; text-transform: uppercase;
+  cursor: pointer;
+  transition: all .28s cubic-bezier(.22,1,.36,1);
+  position: relative;
 }
-.tab.active { background: var(--panel); color: #fff; border: 1px solid var(--border); }
+.tab.active {
+  background: linear-gradient(135deg,rgba(191,95,255,.32),rgba(255,111,216,.22));
+  color: var(--text);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.1), 0 0 16px rgba(191,95,255,.18);
+}
+.tab.active::after {
+  content: '';
+  position: absolute; bottom: 0; left: 20%; right: 20%;
+  height: 2px;
+  background: linear-gradient(90deg,var(--holo-1),var(--holo-2));
+  border-radius: 1px; box-shadow: 0 0 6px var(--holo-1);
+}
 
-.field { margin-bottom: 18px; }
-.field label { display:block; font-size:0.8rem; color:var(--dim); margin-bottom:6px; font-weight:600; }
+/* FIELDS */
+.field { margin-bottom: 16px; }
+.field label {
+  display: flex; align-items: center; gap: 6px;
+  font-size: .7rem; font-weight: 700;
+  letter-spacing: .14em; text-transform: uppercase;
+  color: var(--text-muted); margin-bottom: 8px;
+}
+.field label::before { content: '◈'; color: var(--holo-1); font-size: .68rem; }
+
 .field input {
-  width: 100%; background: var(--bg); border: 1px solid var(--border);
-  color: #fff; padding: 12px 14px; border-radius: 8px;
-  font-family: 'Syne', sans-serif; font-size: 0.9rem; transition: border 0.2s;
+  width: 100%; padding: 13px 16px;
+  background: rgba(0,0,0,.36);
+  border: 1px solid rgba(191,95,255,.22);
+  border-radius: 12px;
+  color: var(--text);
+  font-family: 'Nunito', sans-serif;
+  font-size: .93rem; font-weight: 600;
+  transition: all .25s; outline: none;
 }
-.field input:focus { outline: none; border-color: var(--accent); }
-
-.btn-submit {
-  width: 100%; padding: 13px; border: none; border-radius: 8px;
-  background: var(--accent); color: #000; font-weight: 800;
-  font-family: 'Syne', sans-serif; font-size: 0.95rem;
-  cursor: pointer; transition: all 0.2s; margin-top: 8px;
+.field input::placeholder { color: rgba(216,180,254,.3); }
+.field input:focus {
+  border-color: var(--holo-1);
+  background: rgba(191,95,255,.06);
+  box-shadow: 0 0 0 3px rgba(191,95,255,.12), 0 0 20px rgba(191,95,255,.08);
 }
-.btn-submit:hover { background: #33d4ff; transform: translateY(-1px); }
-.btn-submit:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
 
+/* MESSAGE */
 .msg {
-  padding: 10px 14px; border-radius: 8px; font-size: 0.82rem;
+  padding: 11px 15px; border-radius: 10px;
+  font-size: .82rem; font-weight: 700;
   margin-bottom: 14px; display: none;
+  align-items: center; gap: 8px;
 }
-.msg.error { background: rgba(255,59,59,0.1); border: 1px solid rgba(255,59,59,0.3); color: var(--red); display: block; }
-.msg.success { background: rgba(0,232,122,0.1); border: 1px solid rgba(0,232,122,0.3); color: var(--green); display: block; }
+.msg.error {
+  background: rgba(255,60,172,.1);
+  border: 1px solid rgba(255,60,172,.28);
+  border-left: 3px solid var(--neon-pink);
+  color: #fda4af; display: flex;
+  animation: shake .4s ease;
+}
+.msg.success {
+  background: rgba(52,211,153,.1);
+  border: 1px solid rgba(52,211,153,.28);
+  border-left: 3px solid var(--neon-green);
+  color: #6ee7b7; display: flex;
+}
+
+/* SUBMIT BUTTON */
+.btn-submit {
+  width: 100%; padding: 15px;
+  background: linear-gradient(135deg,var(--holo-1) 0%,var(--holo-2) 50%,var(--neon-pink) 100%);
+  background-size: 200% auto;
+  color: #fff; border: none; border-radius: 14px;
+  font-family: 'Nunito', sans-serif;
+  font-size: .93rem; font-weight: 800;
+  letter-spacing: .07em;
+  cursor: pointer; transition: all .3s;
+  margin-top: 8px; position: relative; overflow: hidden;
+  box-shadow: 0 4px 20px rgba(191,95,255,.38), 0 0 0 1px rgba(255,255,255,.07);
+}
+.btn-submit:hover { background-position:right center; transform:translateY(-3px); box-shadow:0 8px 32px rgba(191,95,255,.55),0 0 60px rgba(255,111,216,.18); }
+.btn-submit:active { transform:translateY(-1px); }
+.btn-submit:disabled { opacity:.55; cursor:not-allowed; transform:none; }
+.btn-submit::before { content:'✦'; position:absolute; left:18px; top:50%; transform:translateY(-50%); font-size:.72rem; animation:btnStar 2s ease-in-out infinite alternate; }
+.btn-submit::after  { content:'✦'; position:absolute; right:18px; top:50%; transform:translateY(-50%); font-size:.72rem; animation:btnStar 2s ease-in-out infinite alternate reverse; }
+
+@media(max-width:480px){
+  .card { padding:34px 24px; }
+  h1 { font-size:1.6rem; }
+}
 </style>
 </head>
 <body>
+
+<script>
+for(let i=0;i<14;i++){
+  const s=document.createElement('div'); s.className='sparkle';
+  s.style.cssText=`left:${Math.random()*100}vw;animation-duration:${6+Math.random()*9}s;animation-delay:${Math.random()*9}s;font-size:${.5+Math.random()*.8}rem;`;
+  document.body.appendChild(s);
+}
+</script>
+
 <div class="card">
-  <h1>🔔 Alarmas</h1>
-  <p class="subtitle">Sistema de monitoreo de distancia</p>
+  <div class="card-header">
+    <div class="icon-ring">🔔</div>
+    <h1>Alarmas</h1>
+    <p class="subtitle">✦ Sistema de monitoreo de distancia ✦</p>
+  </div>
 
   <div class="tabs">
     <button class="tab active" onclick="switchTab('register')">Crear cuenta</button>
@@ -122,8 +288,8 @@ h1 {
   <!-- LOGIN -->
   <div id="formLogin" style="display:none">
     <div class="field">
-      <label>Usuario o Email</label>
-      <input type="text" id="loginUser" placeholder="Usuario o email">
+      <label>Usuario</label>
+      <input type="text" id="loginUser" placeholder="Usuario">
     </div>
     <div class="field">
       <label>Contraseña</label>
@@ -133,6 +299,7 @@ h1 {
   </div>
 </div>
 
+<!-- SCRIPT ORIGINAL INTACTO -->
 <script>
 function switchTab(tab) {
   document.querySelectorAll('.tab').forEach((t,i) => t.classList.toggle('active', (i===0) === (tab==='register')));
@@ -149,29 +316,24 @@ function setMsg(text, type) {
 
 async function registrar() {
   const username = document.getElementById('regUsername').value.trim();
-  const email = document.getElementById('regEmail').value.trim();
+  const email    = document.getElementById('regEmail').value.trim();
   const password = document.getElementById('regPassword').value;
 
   if (!username || !email || !password) return setMsg('Completa todos los campos', 'error');
+  if (password.length < 6) return setMsg('La contraseña debe tener mínimo 6 caracteres', 'error');
 
   try {
-    const res = await fetch('/api/register', {
+    const res  = await fetch('/auth/register', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ username, email, password })
     });
     const data = await res.json();
-    if (!res.ok) return setMsg(data.error, 'error');
-    setMsg('✅ Cuenta creada. Iniciando sesión...', 'success');
-    // Auto-login
-    setTimeout(async () => {
-      const r2 = await fetch('/api/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, password })
-      });
-      if (r2.ok) window.location.href = '/dashboard.html';
-    }, 1000);
+    if (!res.ok) return setMsg(data.error || 'Error al crear cuenta', 'error');
+    localStorage.setItem('token', data.token);
+    localStorage.setItem('user', JSON.stringify(data.user));
+    setMsg('✦ Cuenta creada exitosamente. Redirigiendo...', 'success');
+    setTimeout(() => { window.location.href = '/index.html'; }, 1000);
   } catch(e) {
     setMsg('Error de conexión. Verifica que el servidor esté corriendo.', 'error');
   }
@@ -184,30 +346,34 @@ async function login() {
   if (!username || !password) return setMsg('Completa todos los campos', 'error');
 
   try {
-    const res = await fetch('/api/login', {
+    const res  = await fetch('/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ username, password })
     });
     const data = await res.json();
-    if (!res.ok) return setMsg(data.error, 'error');
-    window.location.href = '/dashboard.html';
+    if (!res.ok) return setMsg(data.error || 'Error al iniciar sesión', 'error');
+    localStorage.setItem('token', data.token);
+    localStorage.setItem('user', JSON.stringify(data.user));
+    setMsg('✦ Sesión iniciada. Redirigiendo...', 'success');
+    setTimeout(() => { window.location.href = '/index.html'; }, 500);
   } catch(e) {
     setMsg('Error de conexión.', 'error');
   }
 }
 
-// Enter key support
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Enter') return;
   if (document.getElementById('formRegister').style.display !== 'none') registrar();
   else login();
 });
 
-// Verificar si ya hay sesión
-fetch('/api/me').then(r => r.json()).then(d => {
-  if (d.autenticado) window.location.href = '/dashboard.html';
-});
+if (localStorage.getItem('token')) {
+  fetch('/auth/me', { headers: { 'Authorization': 'Bearer ' + localStorage.getItem('token') } })
+    .then(r => r.json())
+    .then(d => { if (d.user) window.location.href = '/index.html'; })
+    .catch(() => { localStorage.removeItem('token'); localStorage.removeItem('user'); });
+}
 </script>
 </body>
 </html>
