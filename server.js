@@ -1,6 +1,4 @@
 const express = require('express');
-const { SerialPort } = require('serialport');
-const { ReadlineParser } = require('@serialport/parser-readline');
 const cors = require('cors');
 const WebSocket = require('ws');
 const path = require('path');
@@ -21,13 +19,16 @@ app.use(session({
   resave: false,
   saveUninitialized: false,
   cookie: { 
-    secure: false,
+    secure: process.env.NODE_ENV === 'production', // true en producción
     maxAge: 24 * 60 * 60 * 1000
   }
 }));
 
 // Middleware
-app.use(cors());
+app.use(cors({
+  origin: true,
+  credentials: true
+}));
 app.use(express.json());
 app.use(express.static('public'));
 
@@ -35,12 +36,21 @@ app.use(express.static('public'));
 app.use('/auth', authRoutes);
 app.use('/api', apiRoutes);
 
-// WebSocket
-const wss = new WebSocket.Server({ port: 3001 });
+// Crear servidor HTTP
+const server = app.listen(PORT, '0.0.0.0', () => {
+  console.log(`🚀 Servidor corriendo en puerto ${PORT}`);
+  console.log(`🗄️  Base de datos: PostgreSQL`);
+  console.log(`🔐 Autenticación: Habilitada`);
+  console.log(`📡 WebSocket: Habilitado`);
+  console.log(`🌐 Modo: ${process.env.NODE_ENV || 'development'}`);
+});
+
+// WebSocket en el mismo servidor HTTP (importante para Railway)
+const wss = new WebSocket.Server({ server });
 const clientes = new Map();
 
 wss.on('connection', (ws) => {
-  console.log('Cliente WebSocket conectado');
+  console.log('🔌 Cliente WebSocket conectado');
   
   let userId = null;
   
@@ -58,10 +68,10 @@ wss.on('connection', (ws) => {
         }
         clientes.get(userId).add(ws);
         
-        console.log(`Usuario ${userId} autenticado en WebSocket`);
+        console.log(`✅ Usuario ${userId} autenticado en WebSocket`);
       }
     } catch (error) {
-      console.error('Error en mensaje WebSocket:', error);
+      console.error('❌ Error en mensaje WebSocket:', error.message);
     }
   });
   
@@ -72,99 +82,44 @@ wss.on('connection', (ws) => {
         clientes.delete(userId);
       }
     }
-    console.log('Cliente WebSocket desconectado');
+    console.log('🔌 Cliente WebSocket desconectado');
+  });
+
+  ws.on('error', (error) => {
+    console.error('❌ Error en WebSocket:', error.message);
   });
 });
 
+// Función para notificar a usuarios específicos
 function notificarUsuario(userId, tipo, datos) {
   if (clientes.has(userId)) {
     const mensaje = JSON.stringify({ tipo, datos });
     clientes.get(userId).forEach(cliente => {
       if (cliente.readyState === WebSocket.OPEN) {
-        cliente.send(mensaje);
+        try {
+          cliente.send(mensaje);
+        } catch (error) {
+          console.error('Error enviando mensaje a cliente:', error.message);
+        }
       }
     });
   }
 }
 
-// Arduino
-let arduino;
-let parser;
-let arduinoConectado = false;
+// ============================================
+// ARDUINO SE CONECTA VÍA WEB SERIAL API
+// No necesitamos SerialPort en el servidor
+// ============================================
 
-try {
-  arduino = new SerialPort({
-    path: '/dev/ttyACM1', // ⚠️ CAMBIA: Windows='COM7', Linux='/dev/ttyACM0'
-    baudRate: 9600
-  });
+console.log('📱 Los Arduinos se conectan directamente desde el navegador del usuario (Web Serial API)');
 
-  parser = arduino.pipe(new ReadlineParser({ delimiter: '\n' }));
+// ============================================
+// ENDPOINTS DE CONTROL CON AUTENTICACIÓN
+// ============================================
 
-  arduino.on('open', () => {
-    console.log('✅ Arduino conectado');
-    arduinoConectado = true;
-  });
-
-  arduino.on('error', (err) => {
-    console.error('❌ Error de Arduino:', err.message);
-    arduinoConectado = false;
-  });
-
-  parser.on('data', async (data) => {
-    console.log('Arduino:', data);
-    if (data.includes('Distancia=')) {
-      const match = data.match(/Distancia=(\d+)/);
-      if (match) {
-          const distanciaActual = parseInt(match[1]);
-          // Notificamos a todos los usuarios conectados la lectura actual
-          clientes.forEach((v, userId) => {
-              notificarUsuario(userId, 'lecturaReal', { distancia: distanciaActual });
-          });
-      }
-  }
-    
-    if (data.startsWith('EVENTO:')) {
-      const distancia = parseInt(data.split(':')[1]);
-      
-      try {
-        const result = await pool.query(
-          "SELECT user_id FROM configuraciones WHERE estado = 'activada'"
-        );
-        
-        for (const config of result.rows) {
-          const userId = config.user_id;
-          
-          const eventoResult = await pool.query(
-            'INSERT INTO eventos (user_id, distancia) VALUES ($1, $2) RETURNING *',
-            [userId, distancia]
-          );
-          
-          const evento = eventoResult.rows[0];
-          notificarUsuario(userId, 'nuevoEvento', evento);
-          
-          console.log(`¡ALERTA! Usuario ${userId} - Detección a ${distancia}cm`);
-        }
-      } catch (error) {
-        console.error('Error al procesar evento:', error);
-      }
-    }
-  });
-} catch (error) {
-  console.error('❌ No se pudo conectar al Arduino:', error.message);
-  console.log('⚠️  El sistema funcionará sin Arduino');
-}
-
-function enviarComandoArduino(comando) {
-  if (arduinoConectado && arduino) {
-    arduino.write(comando + '\n');
-    return true;
-  }
-  return false;
-}
-
-// Endpoints de control con autenticación
 const { authenticateToken } = require('./middleware/auth');
 
+// Activar alarma
 app.post('/api/activar', authenticateToken, async (req, res) => {
   const userId = req.user.id;
   
@@ -174,16 +129,17 @@ app.post('/api/activar', authenticateToken, async (req, res) => {
       ['activada', userId]
     );
     
-    enviarComandoArduino('ACTIVAR');
     notificarUsuario(userId, 'cambioEstado', { estado: 'activada' });
     
     res.json({ success: true, estado: 'activada' });
+    console.log(`🔵 Usuario ${userId} activó la alarma`);
   } catch (error) {
     console.error('Error al activar:', error);
     res.status(500).json({ error: 'Error al activar alarma' });
   }
 });
 
+// Desactivar alarma
 app.post('/api/desactivar', authenticateToken, async (req, res) => {
   const userId = req.user.id;
   
@@ -193,24 +149,17 @@ app.post('/api/desactivar', authenticateToken, async (req, res) => {
       ['desactivada', userId]
     );
     
-    const otrosActivos = await pool.query(
-      "SELECT COUNT(*) as count FROM configuraciones WHERE estado = 'activada' AND user_id != $1",
-      [userId]
-    );
-    
-    if (otrosActivos.rows[0].count == 0) {
-      enviarComandoArduino('DESACTIVAR');
-    }
-    
     notificarUsuario(userId, 'cambioEstado', { estado: 'desactivada' });
     
     res.json({ success: true, estado: 'desactivada' });
+    console.log(`🟢 Usuario ${userId} desactivó la alarma`);
   } catch (error) {
     console.error('Error al desactivar:', error);
     res.status(500).json({ error: 'Error al desactivar alarma' });
   }
 });
 
+// Cambiar umbral
 app.post('/api/umbral', authenticateToken, async (req, res) => {
   const userId = req.user.id;
   const { umbral } = req.body;
@@ -221,41 +170,95 @@ app.post('/api/umbral', authenticateToken, async (req, res) => {
       [umbral, userId]
     );
     
-    enviarComandoArduino(`UMBRAL:${umbral}`);
     notificarUsuario(userId, 'cambioUmbral', { umbral });
     
     res.json({ success: true, umbral });
+    console.log(`📏 Usuario ${userId} cambió umbral a ${umbral}cm`);
   } catch (error) {
     console.error('Error al actualizar umbral:', error);
     res.status(500).json({ error: 'Error al actualizar umbral' });
   }
 });
 
-app.get('/', (req, res) => {
-  res.sendFile(path.join(__dirname, 'public', 'login.html'));
-});
+// Endpoint para recibir eventos desde Web Serial API (navegador del usuario)
+app.post('/api/eventos/local', authenticateToken, async (req, res) => {
+  const userId = req.user.id;
+  const { distancia } = req.body;
 
-app.listen(PORT, '0.0.0.0', () => {
-  console.log(`🚀 Servidor corriendo en http://localhost:${PORT}`);
-  console.log(`📡 WebSocket en ws://localhost:3001`);
-  console.log(`🗄️  Base de datos: PostgreSQL`);
-  console.log(`🔐 Autenticación: Habilitada`);
-  
-  if (arduinoConectado) {
-    console.log(`🔌 Arduino: Conectado`);
-  } else {
-    console.log(`⚠️  Arduino: No conectado`);
+  try {
+    // Guardar evento en la base de datos
+    const eventoResult = await pool.query(
+      'INSERT INTO eventos (user_id, distancia) VALUES ($1, $2) RETURNING *',
+      [userId, distancia]
+    );
+
+    const evento = eventoResult.rows[0];
+    
+    // Notificar al usuario vía WebSocket
+    notificarUsuario(userId, 'nuevoEvento', evento);
+
+    console.log(`🚨 Usuario ${userId} - Evento detectado a ${distancia}cm`);
+
+    res.json({ success: true, evento });
+  } catch (error) {
+    console.error('Error guardando evento:', error);
+    res.status(500).json({ error: 'Error al guardar evento' });
   }
 });
 
+// Ruta principal
+app.get('/', (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'register.html'));
+});
+
+// Health check para Railway
+app.get('/health', (req, res) => {
+  res.json({ 
+    status: 'ok', 
+    timestamp: new Date().toISOString(),
+    uptime: process.uptime()
+  });
+});
+
+// Manejo de cierre graceful
 process.on('SIGINT', async () => {
   console.log('\n🛑 Cerrando servidor...');
   
-  if (arduino && arduinoConectado) {
-    arduino.close();
-  }
+  // Cerrar conexiones WebSocket
+  wss.clients.forEach(client => {
+    client.close();
+  });
+  
+  // Cerrar pool de base de datos
+  await pool.end();
+  
+  // Cerrar servidor
+  server.close(() => {
+    console.log('✅ Servidor cerrado correctamente');
+    process.exit(0);
+  });
+});
+
+process.on('SIGTERM', async () => {
+  console.log('🛑 SIGTERM recibido, cerrando servidor...');
+  
+  wss.clients.forEach(client => {
+    client.close();
+  });
   
   await pool.end();
-  wss.close();
-  process.exit(0);
+  
+  server.close(() => {
+    console.log('✅ Servidor cerrado correctamente');
+    process.exit(0);
+  });
+});
+
+// Manejo de errores no capturados
+process.on('uncaughtException', (error) => {
+  console.error('❌ Excepción no capturada:', error);
+});
+
+process.on('unhandledRejection', (reason, promise) => {
+  console.error('❌ Promesa rechazada no manejada:', reason);
 });
